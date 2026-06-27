@@ -1,0 +1,29 @@
+.chart-tooltip {
+  background: #0f1629;
+  border: 1px solid rgba(99, 179, 237, 0.25);
+  border-radius: 8px;
+  padding: 10px 14px;
+  font-size: 12px;
+}
+
+.chart-tooltip__label {
+  font-weight: 700;
+  color: #e2e8f0;
+  margin-bottom: 6px;
+}
+
+.chart-tooltip__row {
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  margin-top: 3px;
+}
+
+.chart-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 220px;
+  color: var(--text-muted);
+  font-size: 13px;
+}

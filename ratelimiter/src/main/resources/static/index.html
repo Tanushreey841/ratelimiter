@@ -1,0 +1,783 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Rate Limiter Research Dashboard</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.development.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.development.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.2/babel.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/recharts/2.8.0/Recharts.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Inter:wght@300;400;500;600&display=swap');
+
+    :root {
+      --bg:        #0d1117;
+      --surface:   #161b22;
+      --border:    #21262d;
+      --muted:     #30363d;
+      --text:      #e6edf3;
+      --subtle:    #8b949e;
+      --green:     #3fb950;
+      --red:       #f85149;
+      --blue:      #388bfd;
+      --orange:    #d29922;
+      --purple:    #bc8cff;
+      --cyan:      #39d0d8;
+      --accent:    #238636;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Inter', sans-serif;
+      font-size: 14px;
+      min-height: 100vh;
+    }
+
+    .header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 16px 32px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .header-title {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--green);
+      letter-spacing: 0.5px;
+    }
+
+    .header-sub {
+      font-size: 12px;
+      color: var(--subtle);
+      margin-top: 2px;
+    }
+
+    .cpu-badge {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 12px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+    }
+
+    .cpu-dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      animation: pulse 2s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.3; }
+    }
+
+    .main { display: flex; gap: 0; min-height: calc(100vh - 57px); }
+
+    /* SIDEBAR */
+    .sidebar {
+      width: 280px;
+      min-width: 280px;
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      padding: 24px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .panel-label {
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 1.2px;
+      text-transform: uppercase;
+      color: var(--subtle);
+      margin-bottom: 8px;
+    }
+
+    .form-group { display: flex; flex-direction: column; gap: 6px; }
+
+    .form-group label {
+      font-size: 12px;
+      color: var(--subtle);
+    }
+
+    .form-group input,
+    .form-group select {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: var(--text);
+      padding: 8px 10px;
+      font-size: 13px;
+      font-family: 'JetBrains Mono', monospace;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+
+    .form-group input:focus,
+    .form-group select:focus {
+      border-color: var(--blue);
+    }
+
+    .cpu-slider-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--subtle);
+    }
+
+    .cpu-slider {
+      -webkit-appearance: none;
+      width: 100%;
+      height: 4px;
+      border-radius: 2px;
+      background: var(--muted);
+      outline: none;
+    }
+
+    .cpu-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 14px; height: 14px;
+      border-radius: 50%;
+      background: var(--cyan);
+      cursor: pointer;
+    }
+
+    .run-btn {
+      background: var(--accent);
+      border: none;
+      border-radius: 6px;
+      color: #fff;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 11px 16px;
+      width: 100%;
+      transition: background 0.15s, transform 0.1s;
+    }
+
+    .run-btn:hover { background: #2ea043; }
+    .run-btn:active { transform: scale(0.98); }
+    .run-btn:disabled { background: var(--muted); cursor: not-allowed; }
+
+    .divider {
+      border: none;
+      border-top: 1px solid var(--border);
+      margin: 4px 0;
+    }
+
+    /* ROLE CHIPS */
+    .role-chips { display: flex; gap: 6px; }
+
+    .role-chip {
+      flex: 1;
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      background: var(--bg);
+      color: var(--subtle);
+      cursor: pointer;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 6px 4px;
+      text-align: center;
+      transition: all 0.15s;
+    }
+
+    .role-chip.active {
+      border-color: var(--blue);
+      color: var(--blue);
+      background: rgba(56, 139, 253, 0.08);
+    }
+
+    /* CONTENT */
+    .content { flex: 1; padding: 24px 28px; overflow-y: auto; }
+
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+
+    .stat-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 16px;
+    }
+
+    .stat-label {
+      font-size: 11px;
+      color: var(--subtle);
+      margin-bottom: 6px;
+    }
+
+    .stat-value {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 22px;
+      font-weight: 700;
+    }
+
+    .stat-sub {
+      font-size: 11px;
+      color: var(--subtle);
+      margin-top: 4px;
+    }
+
+    .section-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text);
+      margin-bottom: 14px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .section-title::after {
+      content: '';
+      flex: 1;
+      height: 1px;
+      background: var(--border);
+    }
+
+    /* RESULTS TABLE */
+    .results-table {
+      width: 100%;
+      border-collapse: collapse;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+      margin-bottom: 24px;
+    }
+
+    .results-table th {
+      background: var(--muted);
+      color: var(--subtle);
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.8px;
+      text-transform: uppercase;
+      padding: 10px 14px;
+      text-align: left;
+    }
+
+    .results-table td {
+      padding: 10px 14px;
+      border-top: 1px solid var(--border);
+      font-size: 13px;
+    }
+
+    .results-table tr:hover td { background: rgba(255,255,255,0.02); }
+
+    .tag {
+      display: inline-block;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+    }
+
+    .tag-static    { background: rgba(56,139,253,0.15); color: var(--blue); }
+    .tag-adaptive  { background: rgba(188,140,255,0.15); color: var(--purple); }
+    .tag-fixed     { background: rgba(210,153,34,0.15);  color: var(--orange); }
+    .tag-sliding   { background: rgba(57,208,216,0.15);  color: var(--cyan); }
+    .tag-token     { background: rgba(63,185,80,0.15);   color: var(--green); }
+
+    .winner-badge {
+      background: rgba(63,185,80,0.15);
+      border: 1px solid var(--green);
+      border-radius: 6px;
+      color: var(--green);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 12px;
+      margin-bottom: 20px;
+    }
+
+    .charts-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+
+    .chart-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 20px;
+    }
+
+    .chart-title {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--subtle);
+      margin-bottom: 16px;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 80px 24px;
+      color: var(--subtle);
+    }
+
+    .empty-icon {
+      font-size: 40px;
+      margin-bottom: 12px;
+    }
+
+    .empty-title {
+      font-size: 16px;
+      font-weight: 600;
+      color: var(--text);
+      margin-bottom: 6px;
+    }
+
+    .loading-bar {
+      height: 2px;
+      background: linear-gradient(90deg, var(--green), var(--cyan), var(--blue));
+      background-size: 200% 100%;
+      animation: loading 1.5s linear infinite;
+      border-radius: 1px;
+      margin-bottom: 24px;
+    }
+
+    @keyframes loading {
+      0% { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
+
+    .export-btn {
+      background: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: var(--text);
+      cursor: pointer;
+      font-size: 12px;
+      padding: 6px 12px;
+      float: right;
+      margin-top: -4px;
+    }
+
+    .export-btn:hover { background: var(--border); }
+  </style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const {
+  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend,
+  LineChart, Line, RadarChart, Radar, PolarGrid, PolarAngleAxis,
+  ResponsiveContainer
+} = Recharts;
+
+const API_BASE = "http://localhost:8080/api";
+
+const ALGO_COLORS = {
+  FixedWindow:   "#d29922",
+  SlidingWindow: "#39d0d8",
+  TokenBucket:   "#3fb950",
+};
+
+const COLORS = {
+  allowed:  "#3fb950",
+  rejected: "#f85149",
+  success:  "#388bfd",
+  latency:  "#bc8cff",
+  throughput:"#39d0d8",
+};
+
+function App() {
+  const [role, setRole] = React.useState("USER");
+  const [userId, setUserId] = React.useState("researcher_1");
+  const [totalRequests, setTotalRequests] = React.useState(30);
+  const [delayMs, setDelayMs] = React.useState(0);
+  const [cpuSlider, setCpuSlider] = React.useState(0.2);
+  const [results, setResults] = React.useState([]);
+  const [loading, setLoading] = React.useState(false);
+  const [metrics, setMetrics] = React.useState(null);
+  const [error, setError] = React.useState(null);
+
+  // Fetch live metrics every 3 seconds
+  React.useEffect(() => {
+    const fetchMetrics = async () => {
+      try {
+        const res = await fetch(`${API_BASE}/metrics`);
+        if (res.ok) setMetrics(await res.json());
+      } catch {}
+    };
+    fetchMetrics();
+    const interval = setInterval(fetchMetrics, 3000);
+    return () => clearInterval(interval);
+  }, []);
+
+  const setCpuLoad = async (val) => {
+    setCpuSlider(val);
+    try {
+      await fetch(`${API_BASE}/simulate-cpu`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ cpuLoad: val }),
+      });
+    } catch {}
+  };
+
+  const runExperiment = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetch(`${API_BASE}/compare`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId, role, totalRequests, delayMs }),
+      });
+      if (!res.ok) throw new Error(`Server error: ${res.status}`);
+      const data = await res.json();
+      setResults(data);
+    } catch (e) {
+      setError(e.message || "Could not connect to backend");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const exportCsv = () => {
+    if (!results.length) return;
+    const keys = Object.keys(results[0]);
+    const csv = [keys.join(","), ...results.map(r => keys.map(k => r[k]).join(","))].join("\n");
+    const blob = new Blob([csv], { type: "text/csv" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a"); a.href = url; a.download = "rate_limiter_results.csv"; a.click();
+  };
+
+  // Derived stats
+  const bestResult = results.length
+    ? results.reduce((a, b) => a.successRate > b.successRate ? a : b)
+    : null;
+
+  const totalAllowed  = results.reduce((s, r) => s + r.allowed, 0);
+  const totalRejected = results.reduce((s, r) => s + r.rejected, 0);
+  const avgSuccess    = results.length
+    ? (results.reduce((s, r) => s + r.successRate, 0) / results.length).toFixed(1)
+    : null;
+
+  // Chart data: success rate by algorithm (static vs adaptive)
+  const successByAlgo = ["FixedWindow", "SlidingWindow", "TokenBucket"].map(algo => {
+    const staticR   = results.find(r => r.algorithm === algo && r.mode === "Static");
+    const adaptiveR = results.find(r => r.algorithm === algo && r.mode === "Adaptive");
+    return {
+      name: algo === "FixedWindow" ? "Fixed" : algo === "SlidingWindow" ? "Sliding" : "Token",
+      Static:   staticR   ? staticR.successRate   : 0,
+      Adaptive: adaptiveR ? adaptiveR.successRate : 0,
+    };
+  });
+
+  // Chart data: allowed vs rejected per run
+  const allowedRejectedData = results.map(r => ({
+    name: `${r.algorithm.replace("Window","").replace("Bucket","")} ${r.mode.slice(0,3)}`,
+    Allowed:  r.allowed,
+    Rejected: r.rejected,
+  }));
+
+  // Latency chart
+  const latencyData = results.map(r => ({
+    name: `${r.algorithm.replace("Window","").replace("Bucket","")} ${r.mode.slice(0,3)}`,
+    "Avg Latency (ms)": r.avgResponseTimeMs,
+  }));
+
+  // Throughput chart
+  const throughputData = results.map(r => ({
+    name: `${r.algorithm.replace("Window","").replace("Bucket","")} ${r.mode.slice(0,3)}`,
+    "Req/sec": r.throughputPerSec,
+  }));
+
+  const cpuColor = cpuSlider < 0.4 ? "#3fb950" : cpuSlider < 0.7 ? "#d29922" : "#f85149";
+
+  const algoTag = (algo) => {
+    if (algo === "FixedWindow")   return <span className="tag tag-fixed">Fixed</span>;
+    if (algo === "SlidingWindow") return <span className="tag tag-sliding">Sliding</span>;
+    return <span className="tag tag-token">Token</span>;
+  };
+
+  return (
+    <div>
+      {/* HEADER */}
+      <div className="header">
+        <div>
+          <div className="header-title">⚡ Rate Limiter Research Dashboard</div>
+          <div className="header-sub">Adaptive API Rate Limiting · MCA Research Project</div>
+        </div>
+        <div className="cpu-badge">
+          <span className="cpu-dot" style={{ background: cpuColor }}></span>
+          <span style={{ color: cpuColor, fontWeight: 600 }}>
+            CPU {Math.round(cpuSlider * 100)}%
+          </span>
+          <span style={{ color: "#8b949e", marginLeft: 4 }}>
+            {metrics?.adaptivePolicy || "–"}
+          </span>
+        </div>
+      </div>
+
+      <div className="main">
+        {/* SIDEBAR */}
+        <div className="sidebar">
+          <div>
+            <div className="panel-label">Experiment Setup</div>
+
+            <div className="form-group" style={{ marginBottom: 12 }}>
+              <label>User ID</label>
+              <input value={userId} onChange={e => setUserId(e.target.value)} />
+            </div>
+
+            <div className="form-group" style={{ marginBottom: 12 }}>
+              <label>Role</label>
+              <div className="role-chips">
+                {["GUEST", "USER", "PREMIUM"].map(r => (
+                  <button key={r} className={`role-chip ${role === r ? "active" : ""}`}
+                    onClick={() => setRole(r)}>
+                    {r}
+                  </button>
+                ))}
+              </div>
+              <span style={{ fontSize: 11, color: "#8b949e", marginTop: 2 }}>
+                Limits → GUEST:10  USER:20  PREMIUM:30
+              </span>
+            </div>
+
+            <div className="form-group" style={{ marginBottom: 12 }}>
+              <label>Total Requests</label>
+              <input type="number" min="1" max="200" value={totalRequests}
+                onChange={e => setTotalRequests(Number(e.target.value))} />
+            </div>
+
+            <div className="form-group" style={{ marginBottom: 12 }}>
+              <label>Delay between requests (ms)</label>
+              <input type="number" min="0" max="5000" value={delayMs}
+                onChange={e => setDelayMs(Number(e.target.value))} />
+              <span style={{ fontSize: 11, color: "#8b949e" }}>0 = burst mode</span>
+            </div>
+          </div>
+
+          <hr className="divider" />
+
+          <div>
+            <div className="panel-label">CPU Simulation</div>
+            <div className="cpu-slider-label">
+              <span>Low (0%)</span>
+              <span style={{ color: cpuColor, fontWeight: 600 }}>{Math.round(cpuSlider * 100)}%</span>
+              <span>High (100%)</span>
+            </div>
+            <input type="range" className="cpu-slider" min="0" max="1" step="0.01"
+              value={cpuSlider} onChange={e => setCpuLoad(Number(e.target.value))} />
+            <div style={{ fontSize: 11, color: "#8b949e", marginTop: 6 }}>
+              {cpuSlider < 0.4 && "🟢 Full limit — no reduction"}
+              {cpuSlider >= 0.4 && cpuSlider < 0.7 && "🟡 Medium — limit reduced 20%"}
+              {cpuSlider >= 0.7 && "🔴 High — limit reduced 40%"}
+            </div>
+          </div>
+
+          <hr className="divider" />
+
+          <button className="run-btn" onClick={runExperiment} disabled={loading}>
+            {loading ? "Running experiment…" : "▶  Run Full Comparison"}
+          </button>
+
+          {error && (
+            <div style={{ background: "rgba(248,81,73,0.1)", border: "1px solid #f85149",
+              borderRadius: 6, color: "#f85149", fontSize: 12, padding: "10px 12px" }}>
+              ⚠ {error}
+              <div style={{ marginTop: 4, color: "#8b949e" }}>
+                Make sure the Spring Boot backend is running on port 8080.
+              </div>
+            </div>
+          )}
+
+          {results.length > 0 && (
+            <div style={{ fontSize: 11, color: "#8b949e", textAlign: "center" }}>
+              Last run: {new Date().toLocaleTimeString()} · {results.length} records
+            </div>
+          )}
+        </div>
+
+        {/* CONTENT */}
+        <div className="content">
+          {loading && <div className="loading-bar" />}
+
+          {results.length === 0 && !loading ? (
+            <div className="empty-state">
+              <div className="empty-icon">📊</div>
+              <div className="empty-title">No experiment data yet</div>
+              <div style={{ fontSize: 13 }}>
+                Configure your parameters and click <strong>Run Full Comparison</strong> to
+                compare Fixed Window, Sliding Window, and Token Bucket algorithms
+                across static and adaptive modes.
+              </div>
+            </div>
+          ) : results.length > 0 && (
+            <>
+              {/* SUMMARY STATS */}
+              <div className="summary-grid">
+                <div className="stat-card">
+                  <div className="stat-label">Best Algorithm</div>
+                  <div className="stat-value" style={{ color: "#3fb950", fontSize: 16 }}>
+                    {bestResult?.algorithm.replace("Window","").replace("Bucket","")}
+                  </div>
+                  <div className="stat-sub">{bestResult?.mode} · {bestResult?.successRate}% success</div>
+                </div>
+                <div className="stat-card">
+                  <div className="stat-label">Total Allowed</div>
+                  <div className="stat-value" style={{ color: "#3fb950" }}>{totalAllowed}</div>
+                  <div className="stat-sub">across all experiments</div>
+                </div>
+                <div className="stat-card">
+                  <div className="stat-label">Total Rejected</div>
+                  <div className="stat-value" style={{ color: "#f85149" }}>{totalRejected}</div>
+                  <div className="stat-sub">across all experiments</div>
+                </div>
+                <div className="stat-card">
+                  <div className="stat-label">Avg Success Rate</div>
+                  <div className="stat-value" style={{ color: "#388bfd" }}>{avgSuccess}%</div>
+                  <div className="stat-sub">CPU {Math.round(cpuSlider * 100)}% · {role}</div>
+                </div>
+              </div>
+
+              {/* CHARTS */}
+              <div className="charts-grid">
+                <div className="chart-card">
+                  <div className="chart-title">Success Rate — Static vs Adaptive</div>
+                  <ResponsiveContainer width="100%" height={200}>
+                    <BarChart data={successByAlgo} barCategoryGap="25%">
+                      <CartesianGrid strokeDasharray="3 3" stroke="#21262d" />
+                      <XAxis dataKey="name" tick={{ fill: "#8b949e", fontSize: 12 }} />
+                      <YAxis domain={[0,100]} tick={{ fill: "#8b949e", fontSize: 11 }} />
+                      <Tooltip contentStyle={{ background: "#161b22", border: "1px solid #21262d", borderRadius: 6 }} />
+                      <Legend wrapperStyle={{ fontSize: 12 }} />
+                      <Bar dataKey="Static"   fill="#388bfd" radius={[3,3,0,0]} />
+                      <Bar dataKey="Adaptive" fill="#bc8cff" radius={[3,3,0,0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+
+                <div className="chart-card">
+                  <div className="chart-title">Allowed vs Rejected per Run</div>
+                  <ResponsiveContainer width="100%" height={200}>
+                    <BarChart data={allowedRejectedData} barCategoryGap="20%">
+                      <CartesianGrid strokeDasharray="3 3" stroke="#21262d" />
+                      <XAxis dataKey="name" tick={{ fill: "#8b949e", fontSize: 10 }} />
+                      <YAxis tick={{ fill: "#8b949e", fontSize: 11 }} />
+                      <Tooltip contentStyle={{ background: "#161b22", border: "1px solid #21262d", borderRadius: 6 }} />
+                      <Legend wrapperStyle={{ fontSize: 12 }} />
+                      <Bar dataKey="Allowed"  fill="#3fb950" radius={[3,3,0,0]} />
+                      <Bar dataKey="Rejected" fill="#f85149" radius={[3,3,0,0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+
+                <div className="chart-card">
+                  <div className="chart-title">Avg Latency per Algorithm Run (ms)</div>
+                  <ResponsiveContainer width="100%" height={180}>
+                    <LineChart data={latencyData}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#21262d" />
+                      <XAxis dataKey="name" tick={{ fill: "#8b949e", fontSize: 10 }} />
+                      <YAxis tick={{ fill: "#8b949e", fontSize: 11 }} />
+                      <Tooltip contentStyle={{ background: "#161b22", border: "1px solid #21262d", borderRadius: 6 }} />
+                      <Line type="monotone" dataKey="Avg Latency (ms)" stroke="#bc8cff" strokeWidth={2} dot={{ r: 4 }} />
+                    </LineChart>
+                  </ResponsiveContainer>
+                </div>
+
+                <div className="chart-card">
+                  <div className="chart-title">Throughput — Requests Allowed / sec</div>
+                  <ResponsiveContainer width="100%" height={180}>
+                    <LineChart data={throughputData}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#21262d" />
+                      <XAxis dataKey="name" tick={{ fill: "#8b949e", fontSize: 10 }} />
+                      <YAxis tick={{ fill: "#8b949e", fontSize: 11 }} />
+                      <Tooltip contentStyle={{ background: "#161b22", border: "1px solid #21262d", borderRadius: 6 }} />
+                      <Line type="monotone" dataKey="Req/sec" stroke="#39d0d8" strokeWidth={2} dot={{ r: 4 }} />
+                    </LineChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+
+              {/* RESULTS TABLE */}
+              <div className="section-title">
+                Detailed Results
+                <button className="export-btn" onClick={exportCsv}>⬇ Export CSV</button>
+              </div>
+              <table className="results-table">
+                <thead>
+                  <tr>
+                    <th>Algorithm</th>
+                    <th>Mode</th>
+                    <th>Role</th>
+                    <th>Limit</th>
+                    <th>Requests</th>
+                    <th>Allowed</th>
+                    <th>Rejected</th>
+                    <th>Success %</th>
+                    <th>Latency (ms)</th>
+                    <th>Req/sec</th>
+                    <th>CPU %</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {results.map((r, i) => (
+                    <tr key={i}>
+                      <td>{algoTag(r.algorithm)}</td>
+                      <td>
+                        <span className={`tag ${r.mode === "Static" ? "tag-static" : "tag-adaptive"}`}>
+                          {r.mode}
+                        </span>
+                      </td>
+                      <td style={{ color: "#8b949e" }}>{r.role}</td>
+                      <td style={{ fontFamily: "JetBrains Mono", color: "#8b949e" }}>{r.effectiveLimit}</td>
+                      <td style={{ fontFamily: "JetBrains Mono" }}>{r.totalRequests}</td>
+                      <td style={{ fontFamily: "JetBrains Mono", color: "#3fb950", fontWeight: 600 }}>{r.allowed}</td>
+                      <td style={{ fontFamily: "JetBrains Mono", color: "#f85149" }}>{r.rejected}</td>
+                      <td>
+                        <span style={{
+                          color: r.successRate >= 70 ? "#3fb950" : r.successRate >= 40 ? "#d29922" : "#f85149",
+                          fontFamily: "JetBrains Mono", fontWeight: 600
+                        }}>
+                          {r.successRate}%
+                        </span>
+                      </td>
+                      <td style={{ fontFamily: "JetBrains Mono", color: "#bc8cff" }}>{r.avgResponseTimeMs}</td>
+                      <td style={{ fontFamily: "JetBrains Mono", color: "#39d0d8" }}>{r.throughputPerSec}</td>
+                      <td style={{ fontFamily: "JetBrains Mono", color: cpuColor }}>{r.cpuLoad}%</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+</script>
+</body>
+</html>

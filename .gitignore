@@ -1,0 +1,23 @@
+# Backend
+Backend/target/
+Backend/.mvn/wrapper/maven-wrapper.jar
+
+# Frontend
+Frontend/node_modules/
+Frontend/dist/
+
+# IDE
+.vscode/
+.idea/
+*.iml
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Environment
+.env
+.env.local
+
+# Logs
+*.log
